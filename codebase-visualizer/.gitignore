@@ -1,0 +1,41 @@
+# New application dependencies and build output
+node_modules/
+frontend/node_modules/
+backend/.venv/
+backend/venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage/
+dist/
+frontend/dist/
+frontend/.vite/
+.vite/
+
+# Local environment files (never commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Analysis data: cloned repositories, source snapshots, graph JSON, local DBs
+data/
+backend/data/
+tmp/
+backend/tmp/
+repos/
+analyses/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Local editor / OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
