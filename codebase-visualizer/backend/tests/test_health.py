@@ -10,29 +10,29 @@ from app.main import create_app
 from tests.conftest import make_test_settings
 
 
-def test_health_reports_ok_with_migrated_schema(client: TestClient) -> None:
+def test_health_reports_ok_for_an_available_local_checkout(client: TestClient) -> None:
     response = client.get("/healthz")
 
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["database"] == "ok"
-    assert body["schema_status"] == "ok"
     assert body["environment"] == "test"
     assert body["service"] == "Codebase Visualizer API"
+    assert "database" not in body
 
 
-def test_health_reports_missing_schema_without_migration(tmp_path: Path) -> None:
-    app = create_app(make_test_settings(tmp_path))
+def test_health_reports_degraded_when_the_local_checkout_is_missing(tmp_path: Path) -> None:
+    settings = make_test_settings(
+        tmp_path,
+        local_project_root=tmp_path / "missing-project",
+    )
+    app = create_app(settings)
 
     with TestClient(app) as test_client:
         response = test_client.get("/healthz")
 
     assert response.status_code == 200
-    body = response.json()
-    assert body["status"] == "degraded"
-    assert body["database"] == "ok"
-    assert body["schema_status"] == "missing"
+    assert response.json()["status"] == "degraded"
 
 
 def test_service_info(client: TestClient) -> None:
@@ -41,7 +41,7 @@ def test_service_info(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["name"] == "Codebase Visualizer API"
-    assert body["phase"].startswith("2")
+    assert "Digital Tailor" in body["phase"]
     assert body["docs_url"] == "/docs"
 
 

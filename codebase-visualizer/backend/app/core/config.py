@@ -10,7 +10,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    """Runtime configuration.
+    """Runtime configuration for the local-only code atlas.
 
     Only the backend-local `.env` file is read. The parent Digital Tailor
     application's environment is intentionally never loaded.
@@ -30,37 +30,25 @@ class Settings(BaseSettings):
     api_port: int = 8000
     frontend_origin: str = "http://localhost:5174"
     cors_origins: str = ""
-    database_url: str = f"sqlite:///{(BACKEND_ROOT / 'data' / 'codebase_visualizer.db').as_posix()}"
-    data_dir: Path = BACKEND_ROOT / "data"
 
-    analysis_retention_hours: int = 168
-    max_repo_bytes: int = 209_715_200
-    max_files: int = 20_000
-    max_analyzable_files: int = 5_000
-    max_file_bytes: int = 2_097_152
-    max_graph_nodes: int = 50_000
-    max_graph_edges: int = 150_000
-    clone_timeout_seconds: int = 180
-    analysis_timeout_seconds: int = 900
-    analysis_concurrency: int = 1
-    git_bin: str = "git"
+    # Local-only mode. The default target is the Digital Tailor checkout that
+    # contains this isolated visualizer folder.
+    local_project_root: Path = BACKEND_ROOT.parents[1]
+    local_scan_extensions: str = ".js,.jsx,.ts,.tsx,.mjs,.cjs,.css,.scss,.html,.json,.sql,.md"
+    local_scan_excluded_dirs: str = (
+        ".git,node_modules,dist,build,coverage,.venv,venv,__pycache__,"
+        "codebase-visualizer,tmp,.next,.cache"
+    )
+    local_scan_excluded_paths: str = "server/data,server/uploads"
+    local_scan_excluded_files: str = "package-lock.json"
+    local_scan_max_files: int = 3_000
+    local_scan_max_file_bytes: int = 2_097_152
+
     log_level: str = "INFO"
 
-    @field_validator("database_url", mode="after")
+    @field_validator("local_project_root", mode="after")
     @classmethod
-    def resolve_relative_sqlite_url(cls, value: str) -> str:
-        """Make relative SQLite paths independent of the launch directory."""
-        if not value.startswith("sqlite:///") or value == "sqlite://":
-            return value
-        raw_path = value.removeprefix("sqlite:///")
-        path = Path(raw_path)
-        if not path.is_absolute():
-            path = (BACKEND_ROOT / path).resolve()
-        return f"sqlite:///{path.as_posix()}"
-
-    @field_validator("data_dir", mode="after")
-    @classmethod
-    def resolve_data_dir(cls, value: Path) -> Path:
+    def resolve_local_project_root(cls, value: Path) -> Path:
         if not value.is_absolute():
             value = (BACKEND_ROOT / value).resolve()
         return value

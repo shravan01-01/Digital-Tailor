@@ -5,18 +5,17 @@ from __future__ import annotations
 from app.core.config import BACKEND_ROOT, Settings
 
 
-def test_relative_sqlite_url_is_resolved_inside_backend() -> None:
-    settings = Settings(database_url="sqlite:///./data/example.db")
+def test_relative_local_project_root_is_resolved_inside_backend() -> None:
+    settings = Settings(local_project_root="./some-project")
 
-    assert settings.database_url.startswith("sqlite:///")
-    assert "data/example.db" in settings.database_url.replace("\\", "/")
+    assert settings.local_project_root.is_absolute()
+    assert settings.local_project_root == (BACKEND_ROOT / "some-project").resolve()
 
 
-def test_relative_data_dir_is_resolved_inside_backend() -> None:
-    settings = Settings(data_dir="./data")
+def test_default_local_project_root_is_the_digital_tailor_checkout() -> None:
+    settings = Settings()
 
-    assert settings.data_dir.is_absolute()
-    assert settings.data_dir == (BACKEND_ROOT / "data").resolve()
+    assert settings.local_project_root == BACKEND_ROOT.parents[1]
 
 
 def test_allowed_origins_are_deduplicated() -> None:

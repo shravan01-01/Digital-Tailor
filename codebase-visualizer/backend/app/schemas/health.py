@@ -13,8 +13,6 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     environment: str
-    database: Literal["ok", "unavailable"]
-    schema_status: Literal["ok", "missing"]
     timestamp: datetime
 
 
