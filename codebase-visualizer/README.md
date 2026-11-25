@@ -1,222 +1,196 @@
-# Codebase Visualizer
+# Digital Tailor · Code Atlas
 
-An isolated application that turns a public GitHub repository into an interactive,
-source-accurate code graph — with hierarchical and feature-based views, a Monaco
-source viewer, and exact navigation back to the analyzed commit.
+A local-only, interactive 3D visualization of the actual Digital Tailor checkout.
 
-> **Status: Phase 1 complete — inspection, isolation, and architecture only.**
-> No frontend, backend, parser, database, or analysis code exists yet.
-> The application is **not runnable** at this stage.
-> Phase 2 starts only after approval.
+The backend walks the checkout, parses supported source files with Tree-sitter, and
+builds a real graph of folders, files, components, functions, classes, Express routes,
+SQL tables, and internal imports. The frontend renders that graph in WebGL with
+`3d-force-graph` and `three`.
 
----
-
-## Why this folder exists
-
-The existing Digital Tailor application lives at the repository root. This
-application is deliberately separate:
-
-- All new code, dependencies, configuration, environment variables, runtime data,
-  documentation, and startup commands stay inside `codebase-visualizer/`.
-- It does not import from, share a database with, reuse the ports of, or modify the
-  existing Digital Tailor frontend or API.
-- Existing root files are left untouched.
-- The new application has its own npm package, Python virtual environment, env files,
-  lockfiles, test suites, and data directory once Phase 2 begins.
-- Cloned repositories are treated as untrusted input. The platform never executes
-  repository scripts, package managers, builds, tests, or binaries.
+**Nothing is cloned, downloaded, or executed.** There is no GitHub ingestion, no
+repository URL form, no Git subprocess, no worker, and no database. The scanner reads
+the local source text only.
 
 ---
 
-## Product summary
+## Verified scan
 
-The primary product is the graph workspace, not a generic admin dashboard.
+The current checkout was scanned directly from `D:\Digital-Tailor`:
 
-1. Paste a public GitHub repository URL.
-2. The backend validates and shallow-clones it with Git CLI.
-3. Files are scanned, `.gitignore` is respected, and languages are detected.
-4. Tree-sitter adapters produce a language-independent graph of files, folders,
-   declarations, imports, control-flow blocks, API routes, database operations,
-   configuration sections, and other meaningful code blocks.
-5. Deterministic relationship analysis adds confirmed and inferred edges.
-6. The React Flow workspace supports hierarchical and feature-based exploration.
-7. Selecting a node opens its exact file range in Monaco and offers an
-   "Open on GitHub" link pinned to the analyzed commit.
+| Metric | Value |
+|---|---:|
+| Files | 112 |
+| Folders | 23 |
+| Symbols | 198 |
+| Nodes | 334 |
+| Edges | 582 |
+| Warnings | 0 |
+| Scan time | ~500 ms |
+
+Symbol breakdown: 66 components, 88 functions, 24 Express routes, 18 SQL tables, and
+2 classes. These numbers come from the real scan, not fixtures. The visualizer folder
+itself is excluded so the graph describes Digital Tailor, not the atlas UI.
 
 ---
 
-## Planned stack
+## What the page shows
 
-| Layer | Choice | Notes |
+- **Source Explorer** — the real folder tree, searchable by file, symbol, route, or
+  table, with language counts.
+- **3D Source Graph** — orbitable/zoomable WebGL scene with project, folder, file,
+  component, function, class, route, and table nodes. Internal imports are drawn as
+  edges. Labels, symbols, and route/table layers can be toggled.
+- **Inspector** — exact type, path, line/column range, size, imports, relationships,
+  and a read-only source view with the symbol range highlighted.
+- **Local status bar** — API health, node/edge counts, parsed symbol count, and the
+  active API base URL.
+- **No-WebGL fallback** — a readable graph summary is rendered instead of a blank
+  canvas in environments without WebGL.
+
+Selection is shareable through `?node=<node-id>`. The project node is selected by
+default, and clicking empty space clears the selection.
+
+---
+
+## Quick start
+
+### 1. Backend (port 8000)
+
+```powershell
+cd codebase-visualizer/backend
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+If the virtual environment already exists, only the install and start commands are
+needed. The default target is the Digital Tailor checkout that contains this folder.
+
+### 2. Frontend (port 5174)
+
+```powershell
+cd codebase-visualizer/frontend
+npm install
+Copy-Item .env.example .env.local
+npm run dev
+```
+
+Open <http://localhost:5174>. Vite proxies `/api` and `/healthz` to
+`http://127.0.0.1:8000`.
+
+### 3. Verify
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/healthz
+Invoke-RestMethod http://127.0.0.1:8000/api/codebase/graph
+```
+
+---
+
+## API
+
+| Method | Path | Purpose |
 |---|---|---|
-| Frontend | React 19 + TypeScript + Vite 8 | Compatible with the existing Node/npm toolchain; no SSR needed for a graph workspace |
-| Styling | Tailwind CSS 4 | Isolated design tokens; dark and light themes |
-| Graph | `@xyflow/react` 13 | Custom nodes, edges, minimap, controls, lazy subgraphs |
-| Layout | ELK in a Web Worker | Keeps large-layout work off the UI thread |
-| Editor | Monaco via `@monaco-editor/react` 4 | Self-hosted, lazy-loaded, read-only source navigation |
-| Icons | Lucide React | Consistent developer-tool iconography |
-| Data fetching | TanStack Query | Server-state caching, polling, and invalidation |
-| Backend | Python 3.14 + FastAPI + Pydantic v2 | Python 3.14.4 is available locally; `tree-sitter-language-pack` requires Python >= 3.11 |
-| Parsing | Tree-sitter + `tree-sitter-language-pack` | Registry/adapter architecture; one parser pipeline for all languages |
-| Git | Git CLI via `subprocess` (no shell) | Shallow public clones only in the initial phase |
-| Metadata | SQLAlchemy 2 + PostgreSQL (production) | Local zero-infrastructure SQLite fallback is proposed; see the architecture report |
-| Graph persistence | Versioned JSON graph + source snapshot | Initial graph persistence; metadata stays relational |
-| Jobs | DB-backed worker process | No Redis/Celery in the MVP; add them only when measured load requires it |
-| Testing | pytest, Vitest, Playwright | Unit, golden graph, integration, security, and E2E coverage |
+| `GET` | `/healthz` | API status and whether the local checkout is available |
+| `GET` | `/api` | Service metadata |
+| `GET` | `/api/codebase/graph` | Scan the configured checkout and return the full graph |
+| `GET` | `/api/codebase/file?path=...` | Read one allowed source file from the checkout |
 
-Verified compatibility notes from the current environment:
+The graph endpoint scans synchronously on each request. The UI's rescan button simply
+refetches it. Responses are marked `Cache-Control: no-store`.
 
-- Node `24.16.0`, npm `11.13.0`, Git `2.54.0.windows.1`.
-- Python `3.14.4` is installed and satisfies the parser package requirement.
-- `@xyflow/react` 13 peers with React >= 18 (React 19 supported).
-- `@monaco-editor/react` 4 peers with React 16.8–19.
-- `tree-sitter-language-pack` covers all initial languages (JSX uses the
-  JavaScript grammar; TSX uses the TSX grammar). Its parsers are fetched on first
-  use, so the backend will **prefetch and pin all required grammars at install or
-  deploy time**; analysis jobs must not download grammars at runtime.
-- No Docker, `psql`, or `uv` is currently on `PATH`; this is why the local SQLite
-  fallback is proposed instead of making PostgreSQL mandatory for Phase 2.
+The file endpoint accepts relative paths only. It rejects traversal, absolute paths,
+NUL bytes, symlinks, excluded paths, and extensions outside the configured allowlist.
 
 ---
 
-## Planned folder structure
+## How the scan works
+
+1. Walk the checkout deterministically without following symlinks.
+2. Exclude `.git`, `node_modules`, `dist`, build/coverage/cache folders, virtualenvs,
+   `codebase-visualizer`, `server/data`, `server/uploads`, and `package-lock.json`.
+3. Keep supported extensions up to 2 MiB per file, with a 3,000-file safety cap.
+4. Parse `.js`, `.jsx`, `.ts`, and `.tsx` with pinned Tree-sitter grammars
+   (`tree-sitter-javascript`, `tree-sitter-typescript`).
+5. Extract top-level components, functions, classes, imports, and Express route calls.
+   Extract `CREATE TABLE` declarations from `.sql` files.
+6. Resolve relative imports against the scanned file set. Unresolved relative imports
+   are reported separately instead of becoming invented edges. External packages are
+   aggregated by package name.
+7. Build the project/folder/file/symbol hierarchy and return exact Tree-sitter source
+   ranges (1-based lines, 0-based columns).
+
+The parser is intentionally conservative: it is a source atlas, not a full call-graph
+or type-inference engine. Dynamic imports, re-exports without a literal specifier, and
+runtime route construction may not appear as edges.
+
+---
+
+## Tests and checks
+
+Backend:
+
+```powershell
+cd codebase-visualizer/backend
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m ruff format --check app tests
+```
+
+Frontend:
+
+```powershell
+cd codebase-visualizer/frontend
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+The backend tests cover real graph construction from a temporary checkout, API
+responses, source-file safety, configuration, health, and CORS. The frontend tests
+cover local graph loading, inspector selection, source viewing, theme switching, and
+the WebGL fallback.
+
+---
+
+## Layout
 
 ```text
 codebase-visualizer/
-├── frontend/
-│   ├── src/
-│   │   ├── app/                  # router, providers, app shell
-│   │   ├── components/
-│   │   │   ├── layout/           # three-pane workspace, command bar, status bar
-│   │   │   ├── graph/            # React Flow canvas, custom nodes, edges, controls
-│   │   │   ├── explorer/         # repository tree, search, filters
-│   │   │   ├── inspector/        # node details, relationships, metadata
-│   │   │   ├── source/           # Monaco viewer and GitHub link
-│   │   │   └── repository/       # URL form, analysis status, language stats
-│   │   ├── features/
-│   │   │   ├── analyses/         # analysis history and status polling
-│   │   │   ├── graph/            # graph queries, view modes, expansion state
-│   │   │   ├── source/           # source file queries and navigation
-│   │   │   └── workspace/        # workspace composition and URL state
-│   │   ├── lib/
-│   │   │   ├── api/              # generated API types and client
-│   │   │   ├── graph/            # adapters from IR to React Flow
-│   │   │   ├── layout/           # ELK worker bridge
-│   │   │   └── monaco/           # self-hosted Monaco setup
-│   │   ├── types/                # shared/generated TypeScript types
-│   │   ├── styles/               # Tailwind entry and semantic tokens
-│   │   └── test/
-│   ├── public/
-│   ├── index.html
-│   ├── package.json
-│   ├── tsconfig.json
-│   ├── vite.config.ts
-│   └── .env.example
 ├── backend/
 │   ├── app/
-│   │   ├── main.py
-│   │   ├── api/                  # FastAPI routers and dependencies
-│   │   ├── core/                 # settings, logging, errors, security
-│   │   ├── db/                   # SQLAlchemy models, session, migrations
-│   │   ├── schemas/              # Pydantic API and graph IR models
-│   │   ├── services/
-│   │   │   ├── ingestion/        # URL validation, Git CLI clone, metadata
-│   │   │   ├── scanning/         # filesystem inventory, .gitignore, limits
-│   │   │   ├── parsing/          # registry, adapters, Tree-sitter queries
-│   │   │   │   ├── languages/
-│   │   │   │   └── queries/
-│   │   │   ├── analysis/         # block selection, relationships, features, graph
-│   │   │   ├── storage/          # JSON graph and source snapshot storage
-│   │   │   └── jobs/             # queue claiming, worker lifecycle, cleanup
-│   │   └── workers/              # analysis worker entry point
+│   │   ├── api/routes/codebase.py      # graph + source file endpoints
+│   │   ├── api/routes/health.py        # health + service info
+│   │   ├── core/config.py              # local root and scan settings
+│   │   ├── services/local_graph/       # scanner, parser, API models
+│   │   └── main.py                     # FastAPI app
 │   ├── tests/
-│   │   ├── fixtures/             # synthetic repositories for parser tests only
-│   │   ├── unit/
-│   │   └── integration/
-│   ├── pyproject.toml
-│   └── .env.example
+│   └── pyproject.toml
+├── frontend/
+│   ├── src/
+│   │   ├── app/                        # providers + app tests
+│   │   ├── components/atlas/           # 3D graph, explorer, inspector, header
+│   │   ├── components/layout/          # shell, top bar, status bar
+│   │   ├── features/codebase/          # graph API, types, tree helpers
+│   │   └── features/health/            # health query
+│   └── package.json
 ├── docs/
-│   ├── ARCHITECTURE.md
-│   └── PHASE-1-INSPECTION.md
-├── .gitignore
 └── README.md
 ```
 
 ---
 
-## Planned local development (available in Phase 2)
+## Isolation and safety
 
-> The commands below are the intended workflow. They do **not** work yet because
-> the frontend and backend have not been scaffolded.
-
-**Ports** (chosen to avoid the existing app):
-
-- Existing Digital Tailor frontend: `5173`
-- Existing Digital Tailor API: `3000`
-- Codebase Visualizer frontend: `5174`
-- Codebase Visualizer API: `8000`
-
-**Backend**
-
-```bash
-cd codebase-visualizer/backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-source .venv/bin/activate
-pip install -e ".[dev]"
-cp .env.example .env
-alembic upgrade head
-uvicorn app.main:app --reload --port 8000
-```
-
-**Analysis worker**
-
-```bash
-cd codebase-visualizer/backend
-python -m app.workers.analysis_worker
-```
-
-**Frontend**
-
-```bash
-cd codebase-visualizer/frontend
-npm install
-cp .env.example .env.local
-npm run dev -- --port 5174
-```
-
-**Metadata store**
-
-- Production/staging target: PostgreSQL with a dedicated database and user.
-- Local development proposal: SQLite under `backend/data/` so Phase 2 can run
-  without installing PostgreSQL or Docker.
-- Graph JSON and source snapshots are file-backed in both modes.
-
----
-
-## Documentation
-
-- [`docs/PHASE-1-INSPECTION.md`](docs/PHASE-1-INSPECTION.md) — what exists in the
-  current repository, how it starts, and the isolation constraints.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system design, analysis pipeline,
-  graph IR, storage, API, UI, security, performance, and testing plan.
-
----
-
-## Phase status
-
-| Phase | Status |
-|---|---|
-| 1. Existing project inspection and isolated folder | **Complete** |
-| 2. Separate frontend and backend setup | Not started — awaiting approval |
-| 3. Public GitHub repository ingestion | Not started |
-| 4. Repository scanning and language detection | Not started |
-| 5. Tree-sitter integration and syntax extraction | Not started |
-| 6. Universal graph data model | Not started |
-| 7. Interactive graph visualization | Not started |
-| 8. Monaco integration and exact source navigation | Not started |
-| 9. Relationship mapping and feature grouping | Not started |
-| 10. Testing, performance, security, documentation | Not started |
-
-No existing Digital Tailor file was modified, moved, renamed, or deleted as part
-of Phase 1.
+- All visualizer code, dependencies, configuration, and runtime files live inside
+  `codebase-visualizer/`. Root Digital Tailor files are not modified.
+- Ports are isolated: frontend `5174`, API `8000`.
+- The backend reads only `codebase-visualizer/backend/.env`; it does not load the root
+  application's environment.
+- The scanner is read-only. It does not import, execute, build, test, or install any
+  project code.
+- Source paths are resolved inside the configured checkout and checked against
+  symlinks, traversal, exclusions, and the extension allowlist.
+- No database, Alembic migration, queue, or background worker is required.

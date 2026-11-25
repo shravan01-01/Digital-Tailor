@@ -22,17 +22,10 @@ frontend/.vite/
 .env.local
 .env.*.local
 
-# Analysis data: cloned repositories, source snapshots, graph JSON, local DBs
-data/
-backend/data/
+# Local runtime files
+*.log
 tmp/
 backend/tmp/
-repos/
-analyses/
-*.db
-*.sqlite
-*.sqlite3
-*.log
 
 # Local editor / OS files
 .DS_Store
